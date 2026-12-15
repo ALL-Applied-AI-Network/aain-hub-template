@@ -269,15 +269,17 @@ function renderBody(offer: JoinOffer): string {
   // before: this is the step standing between the visitor and the
   // invite, so being coy about the name and the email would be a
   // toll booth with no sign on it. Say what is asked, say what it is
-  // for, and stop.
+  // for, and stop. Since the join page went account-first (2026-12-15)
+  // what it asks for is an ALL account; name and email alone is still
+  // offered there, one link down.
   const rosterStep = offer.joinUrl
     ? `
       <section class="joinp__step">
         <h3 class="joinp__step-title">Sign up</h3>
         <p class="joinp__step-desc">${
           offer.runsPoints === false
-            ? "The form asks for your name and email. It puts you on the chapter's members list and gives the eboard an address to send you what is coming up. It takes a minute and there is nothing to pay."
-            : "The form asks for your name and email. It puts you on the leaderboard, makes your check-ins at events count toward it, and gives the eboard an address to send you what is coming up. It takes a minute and there is nothing to pay."
+            ? "Make your free ALL account, one tap with Google, GitHub or LinkedIn. It puts you on the chapter's members list and gives the eboard an address to send you what is coming up. Your profile follows you to any chapter in the network."
+            : "Make your free ALL account, one tap with Google, GitHub or LinkedIn. It puts you on the leaderboard, makes your check-ins at events count toward it, and gives the eboard an address to send you what is coming up. Your profile follows you to any chapter in the network."
         }</p>
         <a class="btn btn--primary joinp__roster" href="${escapeAttr(offer.joinUrl)}" rel="noopener">Sign up</a>
       </section>`

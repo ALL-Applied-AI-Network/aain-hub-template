@@ -695,7 +695,18 @@ function renderHeroActions(
     // chapter whose primary already IS the next event does not get a
     // button to the next event beside it.
     const primary = buttons[0];
-    if (primary) {
+    if (primary && !joinUrl && !channels.length) {
+      /* No invite and no channel: the chapter has not opened a door yet
+        . The visitor can still
+         join the network itself, so the secondary is the ALL sign-up,
+         ahead of the next-event and eboard fallbacks below. */
+      buttons.push({
+        label: "Create your ALL account",
+        href: SIGN_UP_URL,
+        style: "ghost",
+        authored: false,
+      });
+    } else if (primary) {
       if (next && primary.label !== "Join our next event") {
         buttons.push({
           label: `Next event · ${monthDay(next.date, next.timezone)}`,
@@ -2042,15 +2053,29 @@ function renderJoin(
  * PAGES order, which is the nav's order — a second ordering of the
  * same six rooms is a second thing to learn.
  */
+/** The network's own doors, on the dashboard. Every chapter site links
+ *  here so a visitor can make an ALL account (or sign back in) without
+ *  the chapter having set anything up. Both land on the member profile. */
+const SIGN_IN_URL = `${DASHBOARD_ORIGIN}/sign-in?redirect_url=${encodeURIComponent("/me")}`;
+const SIGN_UP_URL = `${DASHBOARD_ORIGIN}/sign-up?redirect_url=${encodeURIComponent("/me")}`;
+
+function renderAccountLink(): void {
+  const a = document.getElementById("nav-account");
+  if (a instanceof HTMLAnchorElement) a.href = SIGN_IN_URL;
+}
+
 function renderFooter(pages: Page[], links: CommunityLink[], joinUrl: string | null): void {
   const list = document.getElementById("footer-links");
   if (list) {
     const rooms = pages
       .map((p) => `<li><a href="#${escapeAttr(p.key)}">${escapeHtml(p.label)}</a></li>`)
       .join("");
+    // With an invite, Join leads to it — and that page now opens with the
+    // ALL sign-up. Without one, the footer still offers the account, so no
+    // chapter site is a dead end for someone who wants in.
     const join = joinUrl
       ? `<li><a href="${escapeAttr(joinUrl)}" rel="noopener">Join ${escapeHtml(chapterAcronym)}</a></li>`
-      : "";
+      : `<li><a href="${escapeAttr(SIGN_UP_URL)}" rel="noopener">Create your ALL account</a></li>`;
     list.innerHTML = `${rooms}${join}`;
   }
 
@@ -3259,6 +3284,7 @@ async function init() {
      withheld invite as an href three screens under the panel that was
      carefully not rendering it. */
   renderFooter(pages, renderableLinks(joinOffer), joinUrl);
+  renderAccountLink();
   wirePageRouting(pages);
 
   initReveal();
