@@ -201,6 +201,8 @@ html.is-still .hero__glow { transition: none; }
 .nav__links {
   display: flex;
   gap: 1.75rem;
+  /* Tabs stay on the right, with Sign in after them. */
+  margin-left: auto;
 }
 
 .nav__link {
@@ -231,6 +233,26 @@ html.is-still .hero__glow { transition: none; }
   background: rgba(var(--color-primary-rgb), 0.18);
 }
 
+/* Sign in — sits at the right of the bar on every width, outside the
+   tab list, so a returning member never has to open the drawer to
+   find it. A quiet outline, not a filled button: the masthead's Join
+   is the page's one loud action. */
+.nav__account {
+  flex: none;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+.nav__account:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(var(--color-primary-rgb), 0.45);
+}
+
 .nav__toggle {
   display: none;
   background: transparent;
@@ -247,6 +269,10 @@ html.is-still .hero__glow { transition: none; }
   }
   .nav__toggle {
     display: inline-flex;
+  }
+  /* The tabs fold into the drawer, so Sign in takes the right edge. */
+  .nav__account {
+    margin-left: auto;
   }
   .nav__links--open {
     display: flex;
