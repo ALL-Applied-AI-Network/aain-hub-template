@@ -311,24 +311,41 @@ Fill in what you have, leave the rest empty. Only links with URLs appear on the 
 
 ALL runs one copy of this template on Vercel for the whole `*.all-ai-network.org` wildcard. It has no `hub_id`: [`middleware.ts`](middleware.ts) reads the label from the hostname and asks the dashboard whether it is a chapter or a member.
 
-**Chapters are forwarded.** Every chapter now has a Chapter Website at `https://dashboard.all-ai-network.org/site/{slug}`, and its old address sends visitors there, whether the chapter used this site or its own:
+**A chapter's address is its Chapter Website.** The dashboard builds every chapter's Chapter Website, and `https://{slug}.all-ai-network.org/` shows it, with that address staying in the browser bar. The middleware asks the dashboard for `https://dashboard.all-ai-network.org/site/{slug}` (query included), telling it the chapter's host in `x-chapter-host`, and answers with the page. Only the headers the page and Next's client router need are passed on, both ways: a visitor's cookies and authorization never reach the dashboard, and the dashboard's `set-cookie` never reaches the visitor.
 
-| Old address | Goes to |
+The page's own files and the public calls it makes go to the dashboard through two proxies in [`vercel.json`](vercel.json), so they work on the chapter's address too:
+
+| Path | Goes to | What asks for it |
+|---|---|---|
+| `/_next/*` | the same path on the dashboard | the page's scripts, styles and fonts |
+| `/api/public/*` | the same path on the dashboard | the contact form and the tier buttons |
+
+Everything else the page links (donating, joining, event pages, signing in, member pages, pictures) names `https://dashboard.all-ai-network.org` in full. This site serves nothing under either path, and `node scripts/test-rewrites.cjs` fails if a proxy would ever shadow one of its files or anything a member portfolio loads. The CDN keeps the dashboard's build files, which never change (`x-vercel-enable-rewrite-caching: 1`), and never keeps its API answers (`0`), which only the dashboard can purge.
+
+The old hub pages lead to the page:
+
+| Old address | Goes to (308) |
 |---|---|
-| `/` and `/index.html` | `/site/{slug}` |
-| `/?event={event-id}` | `/e/{event-id}`, the dashboard's event page (a malformed id goes to `/site/{slug}`) |
-| `/join` | `/site/{slug}#join` |
+| `/?event={event-id}` | `https://dashboard.all-ai-network.org/e/{event-id}`, the event's page (a malformed id is just the chapter's page) |
+| `/index.html` | `/`, query kept |
+| `/join` | `/#join`, query kept |
 | `/article.html?path=learning/{id}/{name}.md` | `https://all-ai-network.org/article.html?id={id}` |
 | `/article.html?path=playbooks/...` or `workshops/...` | `https://all-ai-network.org/playbook.html?path=...` |
-| any other `/article.html` | `/site/{slug}` |
+| any other `/article.html` | `/` |
 
-An old address of a renamed chapter goes straight to the current slug. The browser keeps an old link's `#hash` (`#events`, `#sponsor`, `#learn`...) and the Chapter Website lands on the section it became. `utm_*` tags are kept; other query parameters are dropped. The redirect is a 308 that browsers keep for an hour (`max-age=3600`), so rolling the deployment back reaches everyone within the hour.
+An old address of a renamed chapter goes straight to the current one, `https://{current-slug}.all-ai-network.org/`, in one hop. The browser keeps a link's `#hash` (`#events`, `#sponsor`, `#learn`...) and the page lands on the section it became. A link that leaves for another site keeps its `utm_*` tags and drops the rest of the query. Every redirect is a 308 that browsers keep for an hour (`max-age=3600`), so rolling the deployment back reaches everyone within the hour.
 
-**Member portfolios are still served here.** `{member-slug}.all-ai-network.org` gets `portfolio.html`, with the member's name, headline and card written into the page head for link previews. A chapter wins if a label is both.
+**Member portfolios are still served here.** `{member-slug}.all-ai-network.org` gets `portfolio.html`, with the member's name, headline and card written into the page head for link previews. The dashboard is asked for a chapter page first, and the member endpoint only when it has no chapter by that name, so a chapter wins if a label is both and a chapter's page costs one request.
 
-**It fails open.** If the dashboard is slow (over 2 seconds), down or answers with something unexpected, the static page is served as it is. A fork on its own domain never reaches any of this.
+**It fails open.** If the dashboard hasn't started sending the page within 5 seconds (2 for the lookups behind the redirects and the portfolio), is down, or answers with something unexpected, the static page is served as it is. A redirect from the dashboard to anywhere but another chapter's `/site/{slug}` is never passed on, so this address can't loop. A fork on its own domain never reaches any of this.
 
-**Ship it after the dashboard.** The forward needs the dashboard release of Dec 16 (aain-api) that stops the Website tab from checking `{slug}.all-ai-network.org` for this template and maps every old hub `#hash` to a section. Deploy this only once that release is live, or in the same window. Shipped first, the Website tab says it can't confirm the site of every chapter on the hosted site, switching a chapter back to the hosted site fails, and an old link like `#team` opens at the top of the page. To check, `https://dashboard.all-ai-network.org/site/{slug}#team` should open on People.
+**Ship order.** Three releases, in this order. Each leaves every page working:
+
+1. The dashboard (aain-api) release that renders `/site/{slug}` for a request with `x-chapter-host`, names the dashboard in full in every link on the page, gives the chapter's address as its canonical, and accepts the chapter's host on the page's public POSTs. Until this deployment ships, chapter addresses keep forwarding to `/site/{slug}`, which still works.
+2. This. To check once it's live: `https://{slug}.all-ai-network.org/` shows the Chapter Website and keeps that address in the bar, its source has `<link rel="canonical" href="https://{slug}.all-ai-network.org/">`, the contact form sends, `/join` opens the Join section, and a member's address still shows the portfolio.
+3. At least an hour later, the dashboard's redirect of `/site/{slug}` to `https://{slug}.all-ai-network.org/`. The release before this one forwards the chapter's address to `/site/{slug}`, and a browser that followed that forward keeps it for an hour: shipped together, the two would loop for that visitor until it expires. For the same reason, once step 3 is live, don't roll this deployment back to a release before this one without taking step 3 back first.
+
+Shipped before step 1, this still shows the page, but links the old dashboard release writes as paths on its own host (the video, the leaderboard, the donation page) miss, and its canonical names the dashboard.
 
 ## Development
 
@@ -337,7 +354,8 @@ npm install
 npm run dev       # Local dev server with hot reload
 npm run build     # Production build to dist/
 npm run preview   # Preview production build
-node scripts/test-forward.cjs   # The hosted deployment's forwards (no install needed)
+node scripts/test-chapter-host.cjs   # The hosted deployment's routing (no install needed)
+node scripts/test-rewrites.cjs       # Its vercel.json proxies shadow nothing of this site
 ```
 
 ## Project Structure
@@ -346,7 +364,8 @@ node scripts/test-forward.cjs   # The hosted deployment's forwards (no install n
 hub.config.json          Your chapter identity, theme, content curation, and feature flags
 index.html               Home page
 article.html             Inline content viewer (learning articles, workshops, playbooks)
-middleware.ts            The hosted deployment only: forwards chapter addresses, serves member portfolios
+middleware.ts            The hosted deployment only: serves each chapter's Chapter Website at its address, and member portfolios
+vercel.json              Vercel only: proxies the Chapter Website's files and public calls to the dashboard
 local/                   Your chapter's own markdown content (event recaps, projects, etc.)
 src/
 ├── main.ts              Home page: config, content fetching, filtering, rendering

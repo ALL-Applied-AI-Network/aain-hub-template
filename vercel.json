@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/_next/:path*",
+      "destination": "https://dashboard.all-ai-network.org/_next/:path*"
+    },
+    {
+      "source": "/api/public/:path*",
+      "destination": "https://dashboard.all-ai-network.org/api/public/:path*"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/_next/static/:path*",
+      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "1" }]
+    },
+    {
+      "source": "/api/public/:path*",
+      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "0" }]
+    }
+  ]
+}
