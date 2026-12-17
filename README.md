@@ -307,6 +307,27 @@ Local content cards are tagged with a **Chapter** badge so students can distingu
 
 Fill in what you have, leave the rest empty. Only links with URLs appear on the site.
 
+## The hosted deployment (`{slug}.all-ai-network.org`)
+
+ALL runs one copy of this template on Vercel for the whole `*.all-ai-network.org` wildcard. It has no `hub_id`: [`middleware.ts`](middleware.ts) reads the label from the hostname and asks the dashboard whether it is a chapter or a member.
+
+**Chapters are forwarded.** Every chapter now has a Chapter Website at `https://dashboard.all-ai-network.org/site/{slug}`, and its old address sends visitors there, whether the chapter used this site or its own:
+
+| Old address | Goes to |
+|---|---|
+| `/` and `/index.html` | `/site/{slug}` |
+| `/?event={event-id}` | `/e/{event-id}`, the dashboard's event page (a malformed id goes to `/site/{slug}`) |
+| `/join` | `/site/{slug}#join` |
+| `/article.html?path=learning/{id}/{name}.md` | `https://all-ai-network.org/article.html?id={id}` |
+| `/article.html?path=playbooks/...` or `workshops/...` | `https://all-ai-network.org/playbook.html?path=...` |
+| any other `/article.html` | `/site/{slug}` |
+
+An old address of a renamed chapter goes straight to the current slug. The browser keeps an old link's `#hash` (`#events`, `#sponsor`, `#learn`...) and the Chapter Website lands on the section it became. `utm_*` tags are kept; other query parameters are dropped. The redirect is a 308 that browsers keep for an hour (`max-age=3600`), so rolling the deployment back reaches everyone within the hour.
+
+**Member portfolios are still served here.** `{member-slug}.all-ai-network.org` gets `portfolio.html`, with the member's name, headline and card written into the page head for link previews. A chapter wins if a label is both.
+
+**It fails open.** If the dashboard is slow (over 2 seconds), down or answers with something unexpected, the static page is served as it is. A fork on its own domain never reaches any of this.
+
 ## Development
 
 ```bash
@@ -314,6 +335,7 @@ npm install
 npm run dev       # Local dev server with hot reload
 npm run build     # Production build to dist/
 npm run preview   # Preview production build
+node scripts/test-forward.cjs   # The hosted deployment's forwards (no install needed)
 ```
 
 ## Project Structure
@@ -322,6 +344,7 @@ npm run preview   # Preview production build
 hub.config.json          Your chapter identity, theme, content curation, and feature flags
 index.html               Home page
 article.html             Inline content viewer (learning articles, workshops, playbooks)
+middleware.ts            The hosted deployment only: forwards chapter addresses, serves member portfolios
 local/                   Your chapter's own markdown content (event recaps, projects, etc.)
 src/
 ├── main.ts              Home page: config, content fetching, filtering, rendering
@@ -343,7 +366,7 @@ src/
 | Markdown | marked + DOMPurify (with custom directive support) |
 | Styling | Vanilla CSS (no framework dependencies) |
 | Content | Fetched at runtime from [`aain-content`](https://github.com/ALL-Applied-AI-Network/aain-content) GitHub Pages |
-| Deployment | GitHub Pages (via GitHub Actions) |
+| Deployment | GitHub Pages (via GitHub Actions); ALL's hosted copy runs on Vercel |
 
 ---
 

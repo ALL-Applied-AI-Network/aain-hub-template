@@ -1,32 +1,53 @@
 /**
- * Per-chapter (and per-member) social meta for the HOSTED deployment.
+ * Routing for the HOSTED deployment: the one build that serves every
+ * `{label}.all-ai-network.org` address.
  *
- * A chapter that deploys its own copy gets correct unfurl tags for free:
- * vite.config.ts bakes them from hub.config.json at build time. The hosted
- * deployment can't — one build serves every chapter, so the baked tags say
- * "Chapter Hub" for all of them. Unfurl bots (Discord, Slack, iMessage,
- * LinkedIn) and crawlers don't run the JS that later fixes the title, so
- * without this every hosted chapter is anonymous at the exact moment an
- * officer pastes their link into a club Discord.
+ * Chapters are FORWARDED. Every chapter now has a Chapter Website on the
+ * dashboard, https://dashboard.all-ai-network.org/site/<slug> (Ben, Dec 16:
+ * forward the old hosted chapter sites to it), so a chapter's address here
+ * is a door to that page rather than a page of its own. Chapters on their
+ * own site still have this address too, and it forwards the same way:
  *
- * Member portfolios live on the same wildcard: `{member-slug}.all-ai-network.org`
- * is served by this same deployment, from /portfolio.html instead of
- * /index.html. The two slug namespaces are one DNS label space, so a label is
- * resolved against BOTH the chapter bundle and the member endpoint at once,
- * and a chapter always wins a collision (mint-time exclusion on the
- * dashboard side is meant to keep collisions from ever happening; this is
- * the belt to that suspender).
+ *   /  and  /index.html            → /site/<slug>
+ *   /?event=<uuid>                 → /e/<uuid>, the dashboard's event page
+ *   /join                          → /site/<slug>#join
+ *   /article.html?path=<file>      → that article on all-ai-network.org, or
+ *                                    /site/<slug> when there's no sure match
  *
- * So: resolve the label from the hostname, fetch what the page is about to
- * fetch anyway, and rewrite the head. Everything here FAILS OPEN — any miss,
- * error or timeout serves the untouched static page, which is what a fork on
- * its own domain gets too (no subdomain, no slug, no rewrite).
+ * An old address of a renamed chapter goes straight to the current slug, in
+ * one hop. The browser keeps an old link's #hash across a redirect, and the
+ * Chapter Website maps the hub's hashes (#events, #sponsor, #learn ...) to
+ * its own sections, so the hash is never handled here. utm_* tags ride
+ * along; every other query parameter is dropped.
+ *
+ * Member portfolios are still SERVED here: `{member-slug}.all-ai-network.org`
+ * is answered by this same deployment, from /portfolio.html instead of
+ * /index.html, with the member's own title, description and card written
+ * into the head for unfurl bots (Discord, Slack, iMessage, LinkedIn) that
+ * never run the page's JS. The two slug namespaces are one DNS label space,
+ * so a label is resolved against BOTH the chapter bundle and the member
+ * endpoint at once, and a chapter always wins a collision (mint-time
+ * exclusion on the dashboard side is meant to keep collisions from ever
+ * happening; this is the belt to that suspender).
+ *
+ * Everything here FAILS OPEN: any miss, error or timeout serves the
+ * untouched static page, which is what a fork on its own domain gets too
+ * (no subdomain, no slug, no forward, no rewrite).
  */
 
-export const config = { matcher: "/" };
+/* Only the pages a chapter is forwarded from, and the homepage a member is
+   served on. Everything else (scripts, styles, images, portfolio.html) is
+   matched by nothing and never waits on a lookup. A literal, because the
+   platform reads it without running this file; PATHS below repeats it so a
+   host that ignores the matcher (a local dev server) still can't forward a
+   script or a stylesheet. */
+export const config = { matcher: ["/", "/index.html", "/join", "/join/", "/article.html"] };
+const PATHS = new Set(["/", "/index.html", "/join", "/join/", "/article.html"]);
 
 const HUB_DOMAIN = "all-ai-network.org";
 const DASHBOARD_ORIGIN = "https://dashboard.all-ai-network.org";
+/** aain-content's public site: the shared articles, playbooks and workshops. */
+const CONTENT_ORIGIN = "https://all-ai-network.org";
 const NETWORK_NAME = "ALL Applied AI Network";
 
 /* Mirrors canonicalSlug() in src/main.ts, minus the baked-hub_id fallback:
@@ -54,9 +75,9 @@ function esc(v: unknown): string {
 }
 
 /* Every replacement below uses a FUNCTION, never a string. String replacements
-   expand $& and $1 in the REPLACEMENT, and esc() emits "&amp;" — so a chapter
-   whose description contained "$&" could splice arbitrary matched HTML into
-   its own head. Same class of bug already fixed in vite.config.ts. */
+   expand $& and $1 in the REPLACEMENT, and esc() emits "&amp;" — so a member
+   whose headline contained "$&" could splice arbitrary matched HTML into
+   their own head. Same class of bug already fixed in vite.config.ts. */
 const STRIP = [
   /<title>[\s\S]*?<\/title>/i,
   /<meta\s+name="description"[^>]*>/gi,
@@ -66,9 +87,9 @@ const STRIP = [
 
 /** Hand the request to the static site untouched. Returning nothing is the
  *  cheapest possible fallback — no extra fetch, and nothing that can throw —
- *  which matters because ANY error thrown here is a 500 on a chapter's
- *  homepage. This middleware exists to improve a meta tag; it must never be
- *  the reason a site is down. */
+ *  which matters because ANY error thrown here is a 500 on a chapter's or a
+ *  member's address. This middleware exists to forward a link and improve a
+ *  meta tag; it must never be the reason a site is down. */
 const passThrough = undefined;
 
 /** Both lookups share one wall-clock budget: they are fired together, each
@@ -76,11 +97,11 @@ const passThrough = undefined;
  *  ~2 s, not 4 — a member page must not pay for the chapter miss first. */
 const LOOKUP_TIMEOUT_MS = 2000;
 
-/** Fetch one of our own static pages and swap its head. Shared by the two
- *  branches so the STRIP discipline is written once. */
+/** Fetch one of our own static pages and swap its head (the member branch;
+ *  chapters are forwarded, not rewritten). */
 async function rewriteHead(
   origin: string,
-  page: "/index.html" | "/portfolio.html",
+  page: "/portfolio.html",
   head: string,
   cacheControl: string,
 ): Promise<Response | undefined> {
@@ -114,114 +135,91 @@ async function rewriteHead(
   });
 }
 
-/** The chapter branch — unchanged in behaviour from before member pages
- *  existed: alias → 301 to the current slug; otherwise index.html with the
- *  chapter's own title, description and card. */
-async function chapterHead(
-  url: URL,
-  slug: string,
-  res: Response,
-): Promise<Response | undefined> {
-  let name = "", tagline = "", image = "", university = "";
-  const requestedEvent = url.searchParams.get("event")?.trim().toLowerCase() ?? "";
-  const eventId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(requestedEvent)
-    ? requestedEvent : "";
-  let eventTitle = "", eventDescription = "", eventImage = "";
-  let eventListed = false;
-  /**
-   * Unfurl bots won't render SVG. The dashboard's generated chapter logo is
-   * an SVG, so a chapter that never uploaded a logo of its own unfurled as a
-   * text-only card everywhere — Discord, Slack, iMessage, X, LinkedIn all
-   * refuse it. The same endpoint has a PNG sibling that renders a proper
-   * 1200x630 card, and it lives at the same origin, so the URL is the only
-   * thing that has to change. An UPLOADED logo is already a raster file and
-   * is left exactly as the chapter set it.
-   */
-  let generatedCard = false;
+/* ── Chapters: the forward ─────────────────────────────────────────── */
+
+/**
+ * A permanent move, but one a browser keeps for an hour rather than for
+ * good. A 308 with no cache-control is cached with no end date, so a mistake
+ * in where it points could never be taken back for anyone who had already
+ * followed it. With max-age=3600, rolling this deployment back reaches every
+ * visitor within the hour; s-maxage=300 holds shared caches to five minutes.
+ */
+const FORWARD_CACHE = "public, max-age=3600, s-maxage=300";
+
+const EVENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** What a chapter slug can be (aain-content's CHAPTER_SLUG_RE). Anything
+ *  else in a bundle is not trusted into a Location header. */
+const CHAPTER_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
+
+/**
+ * Where an article the hub showed lives on all-ai-network.org, or null.
+ *
+ * The hub's article.html?path= names a Markdown file in aain-content (it
+ * fetched `${content_url}/${path}`), and that repo's own site has a page for
+ * each kind of file:
+ *
+ *   learning/<id>/<leaf>.md     → /article.html?id=<id>, where <leaf> is the
+ *                                 id's last part: a learning node's folder IS
+ *                                 its id and its one Markdown file is named
+ *                                 after the folder (all 34 nodes, Dec 2026)
+ *   playbooks/<name>/<file>.md  → /playbook.html?path=<the same path>; that
+ *   workshops/<name>/<file>.md    page takes the hub's own path as it is
+ *
+ * Anything else (a fork's ?local= file, a path that doesn't fit) has no sure
+ * home there and goes to the Chapter Website instead.
+ */
+function articleTarget(search: URLSearchParams): string | null {
+  const path = search.get("path") ?? "";
+  if (path.length > 300) return null;
+  const learning = /^learning\/((?:[a-z0-9-]+\/)*([a-z0-9-]+))\/\2\.md$/.exec(path);
+  if (learning) return `${CONTENT_ORIGIN}/article.html?id=${encodeURIComponent(learning[1])}`;
+  if (/^(?:playbooks|workshops)\/[a-z0-9-]+\/[a-z0-9-]+\.md$/.test(path)) {
+    return `${CONTENT_ORIGIN}/playbook.html?path=${encodeURIComponent(path)}`;
+  }
+  return null;
+}
+
+/** Where a chapter's old address goes now. `slug` is the canonical one. */
+function forwardTarget(url: URL, slug: string): URL {
+  const site = new URL(`/site/${encodeURIComponent(slug)}`, DASHBOARD_ORIGIN);
+  let to = site;
+  if (url.pathname === "/join" || url.pathname === "/join/") {
+    to.hash = "join";
+  } else if (url.pathname === "/article.html") {
+    to = new URL(articleTarget(url.searchParams) ?? site.href);
+  } else {
+    // "/" and "/index.html". An event link is the event's own page; a
+    // malformed id is just the chapter's.
+    const event = url.searchParams.get("event")?.trim().toLowerCase() ?? "";
+    if (EVENT_ID.test(event)) to = new URL(`/e/${event}`, DASHBOARD_ORIGIN);
+  }
+  // Campaign tags are harmless and someone is counting them. Everything
+  // else (?preview, ?slug, ?event, ?path, click ids) belongs to the old page.
+  for (const [key, value] of url.searchParams) {
+    if (/^utm_/i.test(key)) to.searchParams.append(key, value);
+  }
+  return to;
+}
+
+/** The chapter branch: a 308 to wherever this address went. The bundle's
+ *  chapter.slug is the CURRENT slug even when the label is one the chapter
+ *  used to have, so a renamed chapter's old address lands in one hop. */
+async function chapterForward(url: URL, res: Response): Promise<Response | undefined> {
+  let slug: string;
   try {
     const data = await res.json();
-    const cfg = data?.config ?? data ?? {};
-    const chapter = data?.chapter ?? {};
-
-    /* The dashboard resolves slugs a chapter used to have as well as the one
-       it holds now, so this address may be an old one. Send visitors (and
-       crawlers) to the current address rather than serving the chapter on
-       two hostnames — a rename would otherwise leave every shared link
-       working but pointing at a name the chapter has moved on from. */
-    const canonical = String(chapter.slug ?? "").trim().toLowerCase();
-    if (canonical && canonical !== slug) {
-      return new Response(null, {
-        status: 301,
-        headers: {
-          location: `https://${canonical}.${HUB_DOMAIN}${url.pathname}${url.search}`,
-          "cache-control": "public, max-age=0, s-maxage=300",
-        },
-      });
-    }
-    name = String(cfg.hub_name ?? chapter.name ?? "").trim();
-    tagline = String(cfg.tagline ?? cfg.description ?? "").trim();
-    image = String(cfg.logo_url ?? "").trim();
-    generatedCard = image.includes("/api/public/chapter-logo/");
-    image = image.replace(
-      "/api/public/chapter-logo/",
-      () => "/api/public/chapter-card/",
-    );
-    university = String(chapter.university ?? cfg.university ?? "").trim();
-    // The bundle includes only this chapter's published hosted/co-hosted
-    // events. Never borrow another chapter's event for a shared-link card.
-    const event = eventId && Array.isArray(data?.events)
-      ? data.events.find((entry: { id?: string }) => entry.id === eventId) : null;
-    if (event) {
-      eventTitle = String(event.title ?? "").trim();
-      eventListed = event.publish_status === "listed";
-      eventDescription = eventListed ? "" : String(event.description ?? "").trim().slice(0, 300);
-      eventImage = String(event.image_url ?? "").trim();
-    }
+    slug = String(data?.chapter?.slug ?? "").trim().toLowerCase();
   } catch {
     return passThrough; // a malformed bundle must not take the site down
   }
-
-  if (!name) return passThrough;
-
-  const description = eventId
-    ? eventListed ? `Details coming soon. View the event schedule for ${name}.`
-      : eventDescription || `Event details, schedule and ways to take part with ${name}.`
-    : tagline ||
-    (university
-      ? `The applied AI club at ${university}. Events, projects and workshops — no experience required.`
-      : "A student-run applied AI community.");
-  const title = eventId ? `${eventTitle || "Event"} — ${name}` : `${name} — ${NETWORK_NAME}`;
-  const pageUrl = `https://${url.host}/${eventId ? `?event=${encodeURIComponent(eventId)}` : ""}`;
-  if (eventImage) {
-    image = eventImage;
-    generatedCard = true;
-  }
-
-  const head = [
-    `<title>${esc(title)}</title>`,
-    `<meta name="description" content="${esc(description)}">`,
-    `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="${esc(name)}">`,
-    `<meta property="og:title" content="${esc(title)}">`,
-    `<meta property="og:description" content="${esc(description)}">`,
-    `<meta property="og:url" content="${esc(pageUrl)}">`,
-    image ? `<meta property="og:image" content="${esc(image)}">` : "",
-    `<meta name="twitter:card" content="${image && generatedCard ? "summary_large_image" : "summary"}">`,
-    `<meta name="twitter:title" content="${esc(title)}">`,
-    `<meta name="twitter:description" content="${esc(description)}">`,
-    image ? `<meta name="twitter:image" content="${esc(image)}">` : "",
-    `<link rel="canonical" href="${esc(pageUrl)}">`,
-  ]
-    .filter(Boolean)
-    .join("\n    ");
-
-  // The bundle changes when an officer edits their site, not per request.
-  return rewriteHead(
-    url.origin,
-    "/index.html",
-    head,
-    eventId ? "no-store" : "public, s-maxage=300, stale-while-revalidate=3600",
-  );
+  if (!CHAPTER_SLUG.test(slug)) return passThrough;
+  return new Response(null, {
+    status: 308,
+    headers: {
+      location: forwardTarget(url, slug).href,
+      "cache-control": FORWARD_CACHE,
+    },
+  });
 }
 
 /** The member branch — /portfolio.html with the member's name, one-line
@@ -287,6 +285,17 @@ async function memberHead(
   );
 }
 
+/** One dashboard lookup that never rejects: the response when the
+ *  dashboard answered 2xx in time, otherwise null. */
+function lookup(path: string): Promise<Response | null> {
+  return fetch(`${DASHBOARD_ORIGIN}${path}`, {
+    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+  }).then(
+    (res) => (res.ok ? res : null),
+    () => null,
+  );
+}
+
 export default async function middleware(
   req: Request,
 ): Promise<Response | undefined> {
@@ -294,44 +303,25 @@ export default async function middleware(
     const url = new URL(req.url);
     const slug = hostnameSlug(url.host);
 
-    if (!slug) return passThrough;
+    if (!slug || !PATHS.has(url.pathname)) return passThrough;
 
     const enc = encodeURIComponent(slug);
-    // The whole archive, but ONLY for a shared event link.
-    //
-    // chapterHead() looks the shared event up in `data.events`, and the
-    // default window is upcoming-only — so every past event unfurled as
-    // "Event — {chapter}" rather than its own title. `events=all` fixes
-    // that, and doubles the payload from ~30 KB to ~135 KB raw.
-    //
-    // This fetch runs on EVERY request inside a 2 s timeout and only the
-    // event branch reads `data.events`, so paying that on a plain page
-    // load would be spending the edge's budget to fix an unfurl nobody
-    // asked for. Built conditionally, against the same uuid shape
-    // chapterHead validates with.
-    const sharedEvent = url.searchParams.get("event")?.trim().toLowerCase() ?? "";
-    const bundleQuery =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(sharedEvent)
-        ? "?events=all&events_limit=200"
-        : "";
-    const [chapter, member] = await Promise.allSettled([
-      fetch(`${DASHBOARD_ORIGIN}/api/public/chapter/${enc}/bundle${bundleQuery}`, {
-        signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
-      }),
-      fetch(`${DASHBOARD_ORIGIN}/api/public/member/${enc}`, {
-        signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
-      }),
-    ]);
+    // A member's portfolio is served at "/" only, so that is the one path
+    // that asks the member endpoint; the others only forward chapters.
+    // Fired together, so a member page doesn't pay for the chapter miss.
+    const home = url.pathname === "/";
+    const chapter = lookup(`/api/public/chapter/${enc}/bundle`);
+    const member = home ? lookup(`/api/public/member/${enc}`) : null;
 
-    // Chapter wins a collision: a club's homepage is never displaced by a
-    // member who happened to mint the same label. The losing response is
-    // simply dropped, body unread.
-    if (chapter.status === "fulfilled" && chapter.value.ok) {
-      return chapterHead(url, slug, chapter.value);
-    }
-    if (member.status === "fulfilled" && member.value.ok) {
-      return memberHead(url, slug, member.value);
-    }
+    // Chapter wins a collision: a club's address is never displaced by a
+    // member who happened to mint the same label. The member lookup is
+    // left to finish on its own, body unread. `return await`, so anything
+    // either branch throws lands in the catch below, not in a 500.
+    const bundle = await chapter;
+    if (bundle) return await chapterForward(url, bundle);
+
+    const profile = member && (await member);
+    if (profile) return await memberHead(url, slug, profile);
     return passThrough; // neither knows the label: the static page as today
   } catch {
     return passThrough; // unreachable dashboard must not take the site down

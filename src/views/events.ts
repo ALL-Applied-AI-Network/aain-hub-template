@@ -11,7 +11,7 @@
    1. Every way into an event is `eventPageHref(id, pathname)` — the
       flyer takeover in ../event-page.ts. Nothing in this file builds an
       event URL by hand, so `?event=` stays the one contract the
-      dashboard mints, middleware unfurls and this site opens.
+      dashboard mints, the hosted middleware forwards and this site opens.
 
    2. The chapter with one event gets the same page as the chapter with
       59, minus the parts that would be lying. No zero is ever printed,

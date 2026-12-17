@@ -109,37 +109,10 @@ async function main() {
   assert.doesNotMatch(publishedCard, /Details coming soon/);
   assert.match(renderCard({ ...event, publish_status: undefined }, new Map()), /UNRELEASED_DESCRIPTION/);
 
-  let publishStatus = "published";
-  const metadata = load("middleware.ts", {
-    fetch: async (url) => {
-      if (String(url).includes("/api/public/chapter/")) return Response.json({
-        chapter: { slug: "test-club", name: "Test Club" },
-        config: { hub_name: "Test Club" },
-        events: [{ id: eventId, publish_status: publishStatus, title: 'Innovation & <Lab>', description: 'Bring your "$&" project.', image_url: "https://example.org/cover.png" }],
-      });
-      if (String(url).includes("/api/public/member/")) return new Response(null, { status: 404 });
-      return new Response('<!doctype html><head><title>Chapter Hub</title><meta name="description" content="old"></head><body>Site</body>');
-    },
-  });
-  const result = await metadata.default(new Request(`https://test-club.all-ai-network.org/?event=${eventId}`));
-  const html = await result.text();
-  assert.match(html, /Innovation &amp; &lt;Lab&gt; — Test Club/);
-  assert.match(html, /\?event=69a49634-e7cb-4d18-9599-c1d8c4c6d16d/);
-  assert.match(html, /https:\/\/example.org\/cover.png/);
-  assert.equal((html.match(/<\/head>/g) || []).length, 1);
-  assert.equal(result.headers.get("cache-control"), "no-store");
-  publishStatus = "listed";
-  const listedMetadata = await metadata.default(new Request(`https://test-club.all-ai-network.org/?event=${eventId}`));
-  const listedHtml = await listedMetadata.text();
-  assert.match(listedHtml, /Details coming soon/);
-  assert.match(listedHtml, /Innovation &amp; &lt;Lab&gt;/);
-  assert.match(listedHtml, /https:\/\/example.org\/cover.png/);
-  assert.doesNotMatch(listedHtml, /Bring your/);
-  const unknown = await metadata.default(new Request(`https://test-club.all-ai-network.org/?event=${otherEventId}`));
-  assert.match(await unknown.text(), /Event — Test Club/);
-  const homepage = await metadata.default(new Request("https://test-club.all-ai-network.org/"));
-  assert.match(await homepage.text(), /Test Club — ALL Applied AI Network/);
-  console.log("PASS: event routes, iframe messaging, listed card/metadata redaction, published detail preservation and chapter-home metadata");
+  // The hosted deployment no longer writes a shared event's unfurl tags:
+  // middleware.ts forwards a chapter's ?event= link to the dashboard's own
+  // event page, which writes its own (scripts/test-forward.cjs).
+  console.log("PASS: event routes, iframe messaging, listed card redaction and published detail preservation");
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -205,7 +205,7 @@ export interface EventRow {
    *  instead of trying to piece together separate event cards. */
   phases?: EventPhase[];
   /** Public URL slug. Decoration only: `?event={uuid}` is the
-   *  addressing contract the dashboard mints and middleware unfurls, so
+   *  addressing contract the dashboard mints and middleware forwards, so
    *  `id` stays the key. Nullable even on a published event — slugs are
    *  minted lazily on first public link — and OPTIONAL because the API
    *  deploys separately from this site, so a live hub can be running
