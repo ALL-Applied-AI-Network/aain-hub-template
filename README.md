@@ -328,6 +328,8 @@ An old address of a renamed chapter goes straight to the current slug. The brows
 
 **It fails open.** If the dashboard is slow (over 2 seconds), down or answers with something unexpected, the static page is served as it is. A fork on its own domain never reaches any of this.
 
+**Ship it after the dashboard.** The forward needs the dashboard release of Dec 16 (aain-api) that stops the Website tab from checking `{slug}.all-ai-network.org` for this template and maps every old hub `#hash` to a section. Deploy this only once that release is live, or in the same window. Shipped first, the Website tab says it can't confirm the site of every chapter on the hosted site, switching a chapter back to the hosted site fails, and an old link like `#team` opens at the top of the page. To check, `https://dashboard.all-ai-network.org/site/{slug}#team` should open on People.
+
 ## Development
 
 ```bash

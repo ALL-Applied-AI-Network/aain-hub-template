@@ -20,6 +20,13 @@
  * its own sections, so the hash is never handled here. utm_* tags ride
  * along; every other query parameter is dropped.
  *
+ * Ship this only with or after the dashboard release that expects it
+ * (aain-api, Dec 16). The one before it probed this address for the hub
+ * template, so behind a forward it reports every hosted chapter's site as
+ * not running and refuses to switch a chapter back to it; and its Chapter
+ * Website doesn't yet know #team, #members, #merch and the other hub
+ * hashes. README, "Ship it after the dashboard".
+ *
  * Member portfolios are still SERVED here: `{member-slug}.all-ai-network.org`
  * is answered by this same deployment, from /portfolio.html instead of
  * /index.html, with the member's own title, description and card written
