@@ -311,7 +311,7 @@ Fill in what you have, leave the rest empty. Only links with URLs appear on the 
 
 ALL runs one copy of this template on Vercel for the whole `*.all-ai-network.org` wildcard. It has no `hub_id`: [`middleware.ts`](middleware.ts) reads the label from the hostname and asks the dashboard whether it is a chapter or a member.
 
-**A chapter's address is its Chapter Website.** The dashboard builds every chapter's Chapter Website, and `https://{slug}.all-ai-network.org/` shows it, with that address staying in the browser bar. The middleware asks the dashboard for `https://dashboard.all-ai-network.org/site/{slug}` (query included), telling it the chapter's host in `x-chapter-host`, and answers with the page. Only the headers the page and Next's client router need are passed on, both ways: a visitor's cookies and authorization never reach the dashboard, and the dashboard's `set-cookie` never reaches the visitor.
+**A chapter's address is its Chapter Website.** The dashboard builds every chapter's Chapter Website, and `https://{slug}.all-ai-network.org/` shows it, with that address staying in the browser bar. The middleware asks the dashboard for `https://dashboard.all-ai-network.org/site/{slug}` (query included, less `?preview`, which is the dashboard editor's own), telling it the chapter's host in `x-chapter-host`, and answers with the page. Only the headers the page and Next's client router need are passed on, both ways: a visitor's cookies and authorization never reach the dashboard, and the dashboard's `set-cookie` never reaches the visitor.
 
 The page's own files and the public calls it makes go to the dashboard through two proxies in [`vercel.json`](vercel.json), so they work on the chapter's address too:
 

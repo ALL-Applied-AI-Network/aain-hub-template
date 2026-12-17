@@ -9,6 +9,8 @@
  *
  *   GET/HEAD /                     → the Chapter Website, fetched here and
  *                                    returned as this address's own page
+ *                                    (query kept, less ?preview, which is
+ *                                    the dashboard editor's own)
  *   /?event=<uuid>                 → /e/<uuid>, the dashboard's event page
  *   /index.html                    → /, query kept
  *   /join                          → /#join
@@ -223,6 +225,21 @@ const CHAPTER_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
  *  in, or why there isn't one. Never rejects. */
 type PageAnswer = Response | "timeout" | "error";
 
+/** The query the dashboard is asked with: the visitor's, less ?preview.
+ *  On the dashboard, ?preview=1 is Website ▸ Customize's frame (edit pills,
+ *  a contact form that doesn't send), and that frame shows the dashboard's
+ *  own /site/<slug>, never this address. Here it can only come from an old
+ *  hub preview link (?preview=1&slug=...&theme=...) or a made-up one, and
+ *  either gets the Chapter Website everyone sees. With no ?preview the
+ *  query goes as it came, byte for byte (the router's ?_rsc included). */
+function pageSearch(url: URL): string {
+  if (!url.searchParams.has("preview")) return url.search;
+  const kept = new URLSearchParams(url.searchParams);
+  kept.delete("preview");
+  const search = kept.toString();
+  return search ? `?${search}` : "";
+}
+
 async function askForPage(req: Request, url: URL, label: string): Promise<PageAnswer> {
   const headers = new Headers();
   for (const name of PAGE_REQUEST_HEADERS) {
@@ -238,7 +255,7 @@ async function askForPage(req: Request, url: URL, label: string): Promise<PageAn
     controller.abort();
   }, PAGE_TIMEOUT_MS);
   try {
-    return await fetch(`${DASHBOARD_ORIGIN}/site/${encodeURIComponent(label)}${url.search}`, {
+    return await fetch(`${DASHBOARD_ORIGIN}/site/${encodeURIComponent(label)}${pageSearch(url)}`, {
       method: req.method === "HEAD" ? "HEAD" : "GET",
       headers,
       redirect: "manual",

@@ -220,6 +220,29 @@ check("the query rides along to the dashboard (?from=involvement lands on Suppor
   assert.deepEqual(urls(), [`${DASHBOARD}/site/test-club?event=not-a-uuid`]);
 });
 
+check("?preview stays here: the editor's frame is the dashboard's own, never the chapter's address", async () => {
+  useFetch(dashboard);
+  await assertPage("https://test-club.all-ai-network.org/?preview=1&from=involvement", "test-club");
+  assert.deepEqual(urls(), [`${DASHBOARD}/site/test-club?from=involvement`]);
+  for (const [query, asked] of [
+    ["?preview=1", ""],
+    // An old hub preview link: its other params mean nothing to the page.
+    ["?preview=1&slug=test-club&theme=dark&off=events", "?slug=test-club&theme=dark&off=events"],
+    ["?from=involvement&preview=1&preview=1", "?from=involvement"],
+    ["?preview", ""],
+    ["?%70review=1&utm_source=x", "?utm_source=x"], // the same key, spelled out
+    ["?preview=1&_rsc=abc12", "?_rsc=abc12"],
+  ]) {
+    useFetch(dashboard);
+    await assertPage(`https://test-club.all-ai-network.org/${query}`, "test-club");
+    assert.deepEqual(urls(), [`${DASHBOARD}/site/test-club${asked}`], `${query} asks for`);
+  }
+  // Other keys aren't ?preview, and pass as they came.
+  useFetch(dashboard);
+  await assertPage("https://test-club.all-ai-network.org/?previews=1&Preview=1&q=a%20b", "test-club");
+  assert.deepEqual(urls(), [`${DASHBOARD}/site/test-club?previews=1&Preview=1&q=a%20b`]);
+});
+
 check("the dashboard is told the chapter's host and only what the page needs", async () => {
   useFetch(dashboard);
   await run("https://test-club.all-ai-network.org/?_rsc=abc12", {
