@@ -177,7 +177,15 @@ async function rewriteHead(
  *  what it accepts and who it is (an unfurl bot gets its metadata up front),
  *  and the headers Next's client router sends when it refetches the page.
  *  Nothing else: above all no cookie and no authorization, which belong to
- *  this address and not to the dashboard. */
+ *  this address and not to the dashboard.
+ *
+ *  The two x-nextjs-*request-id headers matter only to `next dev`, which
+ *  sends a refetch's debug data to the tab over its hot reload socket by
+ *  them: without them the refetch never finishes, and router.refresh() and
+ *  router.push() silently do nothing here (seen Dec 16 against next dev;
+ *  a production build commits either way). Only a page from next dev sends
+ *  them, and a production build ignores them (next 16.4: read under
+ *  __NEXT_DEV_SERVER only, and hidden from the app's headers()). */
 const PAGE_REQUEST_HEADERS = [
   "accept",
   "accept-language",
@@ -187,6 +195,8 @@ const PAGE_REQUEST_HEADERS = [
   "next-router-prefetch",
   "next-router-segment-prefetch",
   "next-url",
+  "x-nextjs-request-id",
+  "x-nextjs-html-request-id",
 ];
 
 /** What the visitor gets back with the page. The body's own description,

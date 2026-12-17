@@ -255,6 +255,20 @@ check("the dashboard is told the chapter's host and only what the page needs", a
   assert.deepEqual(sent, { ...FORWARDED, "x-chapter-host": "test-club.all-ai-network.org" });
 });
 
+check("next dev's request ids ride along, so a client navigation finishes against a dev server", async () => {
+  // What a page from `next dev` adds to every refetch. Without them the dev
+  // server can't send the refetch's debug data to the tab, the refetch never
+  // finishes, and router.push() / router.refresh() silently do nothing at the
+  // chapter's address (seen Dec 16; a production build ignores both).
+  const DEV = { "x-nextjs-request-id": "5f1c0a2b", "x-nextjs-html-request-id": "qkDFkql4KAFIGDvrRgZmq" };
+  useFetch(dashboard);
+  await run("https://test-club.all-ai-network.org/?r6=soft&_rsc=xdd1UolBnskXZpCC", {
+    headers: { ...FORWARDED, ...DEV, cookie: NEVER_FORWARDED.cookie },
+  });
+  const sent = Object.fromEntries(new Headers(pageCalls()[0].init.headers));
+  assert.deepEqual(sent, { ...FORWARDED, ...DEV, "x-chapter-host": "test-club.all-ai-network.org" });
+});
+
 check("a refetch by Next's router gets the page's RSC payload and the headers it reads", async () => {
   useFetch(dashboard);
   const res = await run("https://test-club.all-ai-network.org/?_rsc=abc12", { headers: FORWARDED });
