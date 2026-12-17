@@ -37,10 +37,13 @@
  *
  * Ship order (README, "Ship order"): the dashboard release that renders
  * /site/<slug> for `x-chapter-host` and links everything in full goes first,
- * then this, then, at least an hour later, the dashboard's redirect of
- * /site/<slug> to this address. The release before this one forwards this
- * address to /site/<slug>, and browsers keep that forward for an hour, so
- * the redirect shipped any sooner would loop.
+ * then this, then, at least an hour after this is live, the dashboard's
+ * redirect of /site/<slug> to this address. The releases before this one
+ * forward this address to /site/<slug>, and browsers keep that forward for
+ * an hour, so the redirect shipped any sooner would loop for them. Once the
+ * redirect is live, it is taken back BEFORE this site goes back to a release
+ * older than the one that first served the page here (b94cbd9 and 441566e
+ * forward to /site/<slug>): with the redirect live, that loops for everyone.
  *
  * Member portfolios are still SERVED here: `{member-slug}.all-ai-network.org`
  * is answered by this same deployment, from /portfolio.html instead of
